@@ -21,7 +21,8 @@ import sys
 from preflight import capped, git, run
 
 REGISTER = "decisions"
-ORIGIN_FALLBACKS = ("origin/main", "origin/master", "origin/dev", "origin/trunk")
+DEFAULT_REMOTE = "origin"
+FALLBACK_BRANCHES = ("main", "master", "dev", "trunk")
 FETCH_TIMEOUT = 30
 READ_TIMEOUT = 8
 MAX_READ = 12000
@@ -94,21 +95,26 @@ def verified(root, ref):
     return bool(ref) and not ref.startswith("-") and bool(git(root, "rev-parse", "--verify", "-q", f"{ref}^{{commit}}"))
 
 
-def default_refs(root):
-    origin_head = git(root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
-    return ([origin_head] if origin_head else []) + list(ORIGIN_FALLBACKS)
+def default_refs(root, remote):
+    remote_head = git(root, "symbolic-ref", "--quiet", "--short", f"refs/remotes/{remote}/HEAD")
+    return ([remote_head] if remote_head else []) + [f"{remote}/{branch}" for branch in FALLBACK_BRANCHES]
 
 
-def fetch(root):
-    command = ["git", "--no-optional-locks", "fetch", "--quiet", "--no-tags", "--recurse-submodules=no", "origin"]
+def fetch(root, remote):
+    command = ["git", "--no-optional-locks", "fetch", "--quiet", "--no-tags", "--recurse-submodules=no", remote]
     return run(command, root, timeout=FETCH_TIMEOUT) is not None
 
 
-def open_source(root, do_fetch):
+def known_remote(root, name):
+    """The remote name when this checkout has it configured, else None; never a free-form string for git."""
+    return name if name in (git(root, "remote") or "").split() else None
+
+
+def open_source(root, do_fetch, remote):
     """(Source, how it was read): fetches first, then reads the default branch, else the working tree."""
-    fetched = do_fetch and fetch(root)
+    fetched = do_fetch and fetch(root, remote)
     state = "fetched" if fetched else "fetch skipped" if not do_fetch else "fetch failed, last known"
-    ref = next((r for r in default_refs(root) if verified(root, r)), None)
+    ref = next((r for r in default_refs(root, remote) if verified(root, r)), None)
     if ref is None:
         return Source(root, None), "working tree (no origin ref)"
     return Source(root, ref), f"{ref}@{git(root, 'rev-parse', '--short', ref)} ({state})"
@@ -235,9 +241,9 @@ def print_decisions(decisions, terms, limit):
         print("  (no candidate matched the terms)")
 
 
-def report_register(root, terms, do_fetch):
+def report_register(root, terms, do_fetch, remote):
     """Print the repo's decision candidates; returns the coverage lines."""
-    source, how = open_source(root, do_fetch)
+    source, how = open_source(root, do_fetch, remote)
     decisions, indexed = scan_register(source, REGISTER)
     print(f"Repo decisions - {REGISTER}/ (Accepted binds; Proposed/Unrecognized is unsettled: ask if design depends on it; "
           "Superseded/Deprecated/Rejected do not bind)")
@@ -264,6 +270,7 @@ def report_register(root, terms, do_fetch):
 def main():
     parser = argparse.ArgumentParser(description="Live decision lookup of the repo's decisions/ folder; terms on stdin.")
     parser.add_argument("--no-fetch", action="store_true", help="skip git fetch (offline)")
+    parser.add_argument("--remote", default=DEFAULT_REMOTE, help="name of the configured git remote that hosts the repo (preflight prints it)")
     args = parser.parse_args()
     terms = sorted(words("" if sys.stdin.isatty() else sys.stdin.read()))
     if not terms:
@@ -271,8 +278,11 @@ def main():
         return 0
     root = git(Path.cwd(), "rev-parse", "--show-toplevel")
     print("decisions lookup (lexical candidates from titles and README summaries; verify each Status and Decision)")
-    if root:
-        coverage = report_register(Path(root), terms, not args.no_fetch)
+    if root and args.remote != DEFAULT_REMOTE and not known_remote(root, args.remote):
+        print(f"  (remote {args.remote!r} is not configured in this repository; use a name from `git remote`)")
+        coverage = [f"no decisions were read: remote {args.remote!r} is not configured; do not claim decision coverage"]
+    elif root:
+        coverage = report_register(Path(root), terms, not args.no_fetch, args.remote)
     else:
         print("  (cwd is not inside a git repository)")
         coverage = ["no repository: no decisions were read; do not claim decision coverage"]

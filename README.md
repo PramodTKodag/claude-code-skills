@@ -18,7 +18,7 @@ self-contained.
 | ------ | ------------ |
 | [`dev-flow`](plugins/dev-flow) | Drive one large, multi-phase or multi-PR change end to end — plan → execute task-by-task with a live ledger → ship per PR → resume cleanly across sessions. |
 | [`dependency-audit`](plugins/dependency-audit) | Read-only audit of dependencies for known vulnerabilities (CVEs) and outdated packages across npm/pnpm/yarn, Go, Python, and Cargo → prioritized remediation report. |
-| [`plan-flow`](plugins/plan-flow) | Everything before implementation — investigate a GitHub issue against the real code, trace cross-repo consumers, audit security, grill open decisions → validated, self-contained handoff files for separate coding sessions in any AI tool. |
+| [`plan-flow`](plugins/plan-flow) | Everything before implementation — investigate a GitHub issue or Cursor Origin pull request against the real code, trace cross-repo consumers, audit security, grill open decisions → validated, self-contained handoff files for separate coding sessions in any AI tool. |
 
 More will be added over time.
 
@@ -110,7 +110,7 @@ its `/brainstorming`, `/writing-plans`, `/executing-plans`, and TDD skills slot 
 
 ## Using `plan-flow`
 
-`plan-flow` does everything *before* implementation. Give it a GitHub issue and it reads the real
+`plan-flow` does everything *before* implementation. Give it a GitHub issue (or a draft pull request on Cursor Origin, which has no issues) and it reads the real
 code, traces cross-repo consumers, audits security, checks the repo's recorded decisions, grills you
 on open choices, one question at a time, and writes validated handoff files that separate coding sessions (any AI tool)
 execute. It never edits product code, and needs `python3` for its bundled scripts.
@@ -121,6 +121,7 @@ execute. It never edits product code, and needs `python3` for its bundled script
 /plan-flow 123 --light         # small issue: run the whole session on a mid-tier model
 /plan-flow 123 --greenfield    # no live users or data: plan without compatibility work
 /plan-flow 123 --exec-print all  # print every handoff file body (default: outcome and paths)
+/plan-flow <Origin PR URL> --forge origin  # Origin repo: the draft PR is the spec; --forge overrides the remote-host detection
 ```
 
 - **Boundary.** Planning only. It writes the handoff files (never staged) and, after you approve,

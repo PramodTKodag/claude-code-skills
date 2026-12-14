@@ -5,8 +5,9 @@ import json
 import re
 from pathlib import Path
 
+from forge import parse_work_item
 from handoff_common import (
-    ABSOLUTE_PATH, AC_ID, BASE_VALUE, CONTROL_LINE, DATE_VALUE, EXEC_MARKER, ISSUE_URL, PR_ROW,
+    ABSOLUTE_PATH, AC_ID, BASE_VALUE, CONTROL_LINE, DATE_VALUE, EXEC_MARKER, PR_ROW,
     SECTIONS, TOKEN_BUDGET, artifact_pattern, est_tokens, field, header, phase_pattern, sections,
 )
 
@@ -47,9 +48,9 @@ def check_document(name, text, kind, issue, errors, warnings):
         errors.append(f"{name}: unresolved template placeholder")
     if EXEC_MARKER not in text:
         errors.append(f"{name}: missing the execution-prompt statement")
-    match = ISSUE_URL.fullmatch(field(text, "Issue"))
-    if not match or match.group(1) != issue:
-        errors.append(f"{name}: missing or mismatched full issue URL")
+    item = parse_work_item(field(text, "Issue"))
+    if not item or item.number != issue:
+        errors.append(f"{name}: missing or mismatched full work item URL (issue or Origin pull request)")
     if field(text, "Status") != "ready":
         errors.append(f"{name}: handoff is not marked ready")
     if not BASE_VALUE.fullmatch(field(text, "Base")):

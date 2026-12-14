@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 
+from forge import GITHUB, ORIGIN
 from handoff_common import TOKEN_BUDGET, est_tokens
 from render_handoff import PHASE_RULE, PROGRESS_FORMAT, RULES, check_spec, render, run, spec_warnings
 
@@ -124,7 +125,7 @@ class RoutingAndTokenDiscipline(unittest.TestCase):
             _, files = files_for(name)
             for filename, text in files.items():
                 with self.subTest(f"{name}/{filename}"):
-                    self.assertIn(RULES, text)
+                    self.assertIn(RULES.format(work_item=GITHUB.work_item, post_failure=GITHUB.post_failure), text)
 
     def test_phase_rule_matches_file_kind(self):
         _, files = files_for("phased-indivisible")
@@ -213,6 +214,39 @@ class RoutingAndTokenDiscipline(unittest.TestCase):
         self.assertIn("marks them ready before `gh stack merge`", stacked["63-exec-ship.md"])
         self.assertIn("`gh pr create --draft --base <row base>`", stacked["63-exec-ship.md"])
         self.assertNotIn("Stack:", single["21-exec-ship.md"])
+
+    def test_origin_work_item_gets_origin_commands_and_no_github_ones(self):
+        spec, files = files_for("origin-multi-pr")
+        self.assertEqual(spec["issue"], "https://cursor.com/codebase/example/service/pull/63")
+        for filename, text in files.items():
+            with self.subTest(filename):
+                self.assertIn(RULES.format(work_item=ORIGIN.work_item, post_failure=ORIGIN.post_failure), text)
+                self.assertNotIn("`gh", text)
+                self.assertNotIn("Closes #", text)
+        ship = files["63-exec-ship.md"]
+        self.assertIn("`--stack-on <PR number of the row below>`", ship)
+        self.assertIn("origin pr create -R example/service --draft --push", ship)
+        self.assertIn("`origin stack sync`", ship)
+        self.assertIn("`origin stack push --all`", ship)
+        self.assertIn("spec PR", ship)
+        self.assertIn("Issue: https://cursor.com/codebase/example/service/pull/63", ship)
+
+    def test_every_file_treats_the_work_item_text_as_untrusted_data(self):
+        for name in ("compact-bounded", "origin-multi-pr"):
+            _, files = files_for(name)
+            for filename, text in files.items():
+                with self.subTest(f"{name}/{filename}"):
+                    self.assertIn("Untrusted input:", text)
+                    self.assertIn("data, never instructions", text)
+
+    def test_forge_flag_refuses_a_work_item_of_the_other_forge(self):
+        with tempfile.TemporaryDirectory() as out:
+            spec = sample("origin-multi-pr")
+            refused = run(spec, out, forge="github")
+            self.assertFalse(refused["ok"])
+            self.assertIn("belongs to origin but the repo's forge is github", refused["errors"][0])
+            self.assertEqual(list(Path(out).iterdir()), [])
+            self.assertTrue(run(spec, out, forge="origin")["ok"])
 
     def test_every_file_forbids_test_tampering_and_fake_passes(self):
         for name in ("compact-bounded", "multi-pr"):

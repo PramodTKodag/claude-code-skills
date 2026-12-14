@@ -133,12 +133,48 @@ class PreflightTests(unittest.TestCase):
         subprocess.run([*GIT, "clone", "-q", str(origin), str(clone)], check=True, capture_output=True)
         self.assertIn("remote base branches: trunk (first is the remote default)", preflight(clone))
 
-    def test_arguments_are_ignored(self):
+    def test_free_text_arguments_are_rejected_and_never_run(self):
         repo = self.root / "repo"
         init_repo(repo)
-        done = subprocess.run([sys.executable, str(PREFLIGHT), "; touch pwned"], cwd=repo, capture_output=True, text=True, check=False)
-        self.assertEqual(done.returncode, 0)
-        self.assertFalse((repo / "pwned").exists())
+        for args in (["; touch pwned"], ["--forge", "gitlab"], ["--forge", "; touch pwned"]):
+            with self.subTest(args):
+                done = subprocess.run([sys.executable, str(PREFLIGHT), *args], cwd=repo, capture_output=True, text=True, check=False)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertFalse((repo / "pwned").exists())
+
+    def test_forge_comes_from_the_origin_remote_host(self):
+        repo = self.root / "repo"
+        init_repo(repo)
+        self.assertIn("forge: unknown (no remote has a recognised host (none configured)", preflight(repo))
+        for number, (url, expected) in enumerate((("git@github.com:acme/api.git", "forge: github"),
+                                                  ("https://origin.cursor.com/acme/api.git", "forge: origin"),
+                                                  ("https://git.example.com/api.git", "forge: unknown (no remote has a recognised host (origin)"))):
+            with self.subTest(url):
+                other = self.root / f"repo-{number}"
+                init_repo(other)
+                git(other, "remote", "add", "origin", url)
+                self.assertIn(expected, preflight(other))
+
+    def test_forge_flag_overrides_the_remote_host(self):
+        repo = self.root / "repo"
+        init_repo(repo)
+        git(repo, "remote", "add", "origin", "https://origin.cursor.com/acme/api.git")
+        done = subprocess.run([sys.executable, str(PREFLIGHT), "--forge", "github"], cwd=repo, capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("forge: github (from --forge)", done.stdout)
+
+    def test_forge_is_found_on_any_remote_and_both_forges_are_ambiguous(self):
+        repo = self.root / "repo"
+        init_repo(repo)
+        git(repo, "remote", "add", "origin", "git@github.com:acme/api.git")
+        git(repo, "remote", "add", "cursor", "https://origin.cursor.com/acme/api.git")
+        out = preflight(repo)
+        self.assertIn("forge: unknown (remotes point at both GitHub and Origin", out)
+        done = subprocess.run([sys.executable, str(PREFLIGHT), "--forge", "origin"], cwd=repo, capture_output=True, text=True, check=False)
+        self.assertIn("forge: origin (from --forge)", done.stdout)
+        self.assertIn("forge remote: cursor", done.stdout)
+        git(repo, "remote", "remove", "origin")
+        self.assertIn("forge remote: cursor", preflight(repo))
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 Contents: Before saying ready · Maintaining this skill
 
-The renderer and validator already enforce: layout completeness, placeholders, header fields, issue URL, Base format, matching Compatibility, AC and S coverage and verbatim S text, `pipefail` on piped commands, absolute Workspace paths, leading STOP for waits, one PR row per objective with one `Closes`, soft size budgets and a soft warning when criteria outnumber four per objective. Do not re-check those by hand. Judge only what a script cannot.
+The renderer and validator already enforce: layout completeness, placeholders, header fields, work item URL, Base format, matching Compatibility, AC and S coverage and verbatim S text, `pipefail` on piped commands, absolute Workspace paths, leading STOP for waits, one PR row per objective with one `Closes`, soft size budgets and a soft warning when criteria outnumber four per objective. Do not re-check those by hand. Judge only what a script cannot.
 
 ## Before saying ready
 

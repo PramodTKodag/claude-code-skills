@@ -92,7 +92,7 @@ class ValidatorTests(unittest.TestCase):
             "Status: ready": ("Status: blocked", "not marked ready"),
             "Compatibility: greenfield": ("Compatibility: maybe", "compatibility mode"),
             "Base: dev@0123abcdef": ("Base: dev", "Base must be"),
-            "Issue: https://github.com/example/service/issues/17": ("Issue: https://github.com/example/service/issues/18", "mismatched full issue URL"),
+            "Issue: https://github.com/example/service/issues/17": ("Issue: https://github.com/example/service/issues/18", "mismatched full work item URL"),
         }
         for original, (changed, fragment) in cases.items():
             with self.subTest(changed):
