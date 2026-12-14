@@ -30,7 +30,7 @@ Execution edits exactly one repo, the anchor.
 - Started inside a submodule: the anchor is that submodule unless the issue clearly belongs elsewhere (then ask).
 - Started at a parent checkout with submodules: pick the owning submodule from the issue; ask if unclear.
 - Read the guidance chain and profile printed by preflight (nearest first; the profile is `.agents/dev-flow-context.md` or `.claude/dev-flow-context.md`: guardrails, downstream consumers, test convention, base branch). Resolve base branch, workspace setup, validation commands and security-sensitive paths from them. With no profile, infer from build files and CI config and confirm once; do not guess.
-- Submodule not initialized: ask once before `git submodule update --init --depth 1 <path>`; if declined, read through `git show` (or `gh api` on GitHub) and label the evidence as remote.
+- Submodule not initialized: ask once before `git submodule update --init --depth 1 <path>`; if declined, read through `git show` and label the evidence as remote.
 - `docs/plans` "NOT ignored": ask where handoffs belong (local `.git/info/exclude` entry, a path outside the repo, or accept untracked files). Missing: ask for the planning directory.
 
 ## Flags
