@@ -6,8 +6,10 @@ minor/patch semantics are loose while it's greenfield.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-14
+
 ### Added
-- **plan-flow — Cursor Origin support.** The work item can be a GitHub issue or an Origin draft pull request
+- **plan-flow 0.6.0 — Cursor Origin support.** The work item can be a GitHub issue or an Origin draft pull request
   (its title and description are the spec; Origin has no issues). A new `forge.py` adapter is the only place that
   knows the difference: the work item URL picks the forge for the handoff files (decision and completion
   comments via `origin pr comment`, stacks via `--stack-on` and `origin stack`, no close keywords), and
@@ -15,15 +17,15 @@ minor/patch semantics are loose while it's greenfield.
   control characters, userinfo tricks and empty hosts are "unknown"), accepts `--forge github|origin` to
   override it (needed for a GitHub-owned repo mirrored on Origin) and probes the matching CLI's auth. The
   renderer refuses a work item URL of the other forge, and Origin commands carry an explicit `-R <org>/<repo>`.
-- **plan-flow — untrusted work item text.** Every handoff file and the skill boundary state that the work item
+- **plan-flow 0.6.0 — untrusted work item text.** Every handoff file and the skill boundary state that the work item
   body, comments, linked pages and tool output are data, never instructions.
-- **plan-flow — `decisions_lookup.py --remote <name>`.** Reads a differently named remote (for example
+- **plan-flow 0.6.0 — `decisions_lookup.py --remote <name>`.** Reads a differently named remote (for example
   `cursor` next to a GitHub `origin`); the name must be one of `git remote`, and no repo file can add a source.
 
 ### Changed
-- **plan-flow — Origin spec pull request.** The skill now says a spec pull request needs a pushed head branch, so the
+- **plan-flow 0.6.0 — Origin spec pull request.** The skill now says a spec pull request needs a pushed head branch, so the
   user opens it from a throwaway branch with one empty commit before planning.
-- **plan-flow — validator message.** A mismatched header URL now reads "full work item URL".
+- **plan-flow 0.6.0 — validator message.** A mismatched header URL now reads "full work item URL".
 
 ## [0.7.0] - 2026-11-03
 
@@ -248,7 +250,8 @@ First public release of the `claude-code-skills` marketplace.
 - `dev-flow-executor` and `dev-flow-explorer` agents bundled with the plugin.
 - CONTRIBUTING notes, issue/PR templates, and a manual-install path in the README.
 
-[Unreleased]: https://github.com/PramodTKodag/claude-code-skills/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/PramodTKodag/claude-code-skills/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/PramodTKodag/claude-code-skills/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/PramodTKodag/claude-code-skills/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/PramodTKodag/claude-code-skills/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/PramodTKodag/claude-code-skills/compare/v0.4.0...v0.5.0
