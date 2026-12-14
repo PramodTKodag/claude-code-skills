@@ -49,7 +49,7 @@ def check_document(name, text, kind, issue, errors, warnings):
     if EXEC_MARKER not in text:
         errors.append(f"{name}: missing the execution-prompt statement")
     item = parse_work_item(field(text, "Issue"))
-    if not item or item[1] != issue:
+    if not item or item.number != issue:
         errors.append(f"{name}: missing or mismatched full work item URL (issue or Origin pull request)")
     if field(text, "Status") != "ready":
         errors.append(f"{name}: handoff is not marked ready")

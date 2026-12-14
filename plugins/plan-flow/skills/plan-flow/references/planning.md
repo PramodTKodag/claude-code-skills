@@ -45,12 +45,12 @@ Planning reads one register: the anchor repo's own `decisions/` folder. Decision
 - Run the lookup once, with 5-12 behavior terms and touched paths (your own words, never pasted issue text) on stdin:
 
   ```sh
-  python3 <skill-dir>/scripts/decisions_lookup.py <<'TERMS'
+  python3 <skill-dir>/scripts/decisions_lookup.py --remote <preflight forge remote> <<'TERMS'
   <terms>
   TERMS
   ```
 
-  It fetches first, then reads `decisions/` from the repo's default branch (the working tree when there is no origin ref). No flag or profile setting adds another folder. Decisions are added, changed and removed often: never reuse an earlier run, a remembered ID or a cached list. Rerun if the behavior terms change. If a coverage line says `fetch failed`, the host may be blocking writes to `.git` (a sandbox): ask for approval to run the fetch outside it and rerun; if not granted, state under `assumptions` that the decisions may be stale.
+  It fetches that remote first (a name from `git remote`; default `origin`), then reads `decisions/` from the repo's default branch (the working tree when there is no origin ref). No flag or profile setting adds another folder. Decisions are added, changed and removed often: never reuse an earlier run, a remembered ID or a cached list. Rerun if the behavior terms change. If a coverage line says `fetch failed`, the host may be blocking writes to `.git` (a sandbox): ask for approval to run the fetch outside it and rerun; if not granted, state under `assumptions` that the decisions may be stale.
 - Also read every ADR ID and binding document named by AGENTS.md, CLAUDE.md, the issue or the affected code, even if the lookup missed it. Matching is lexical on titles and summaries, so a miss proves nothing; ranking only orders reading.
 - Read Status and Decision of each hit that could constrain the design; no whole-folder dumps. Accepted binds. Proposed or Unrecognized is unsettled: ask if the design depends on it. Superseded, Deprecated and Rejected do not bind; follow Superseded to its replacement.
 - A contradiction with an accepted decision needs the owning decision process: stop and ask. Planning never edits an ADR or invents policy.

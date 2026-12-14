@@ -128,26 +128,19 @@ class LookupTests(unittest.TestCase):
                                  capture_output=True, text=True, check=False, env=ENV)
         self.assertNotEqual(refused.returncode, 0)
 
-    def test_config_entry_moves_the_remote_and_folder_inside_the_anchor_repo(self):
-        git(self.service, "remote", "rename", "origin", "upstream")
-        write(self.service, "docs/adr/0001-llama-retry-budget.md", adr(1, "Llama retry budget", "Accepted"))
-        commit_all(self.service)
-        git(self.service, "push", "-q", "upstream", "HEAD:main")
-        write(self.service, ".agents/plan-flow.json", '{"decisions": {"remote": "upstream", "ref": "main", "register": "docs/adr"}}')
-        out = lookup(self.service, "llama retry budget")
-        self.assertIn("Repo decisions - docs/adr/", out)
-        self.assertIn("0001 [Accepted] Llama retry budget | docs/adr/0001-llama-retry-budget.md", out)
-        self.assertIn("docs/adr/ read at upstream/main@", out)
+    def test_remote_flag_reads_a_differently_named_remote(self):
+        git(self.service, "remote", "rename", "origin", "cursor")
+        out = lookup(self.service, "queue ordering zebra", "--remote", "cursor")
+        self.assertIn("cursor/main@", out)
+        self.assertIn("0001 [Accepted] Queue ordering", out)
 
-    def test_invalid_config_entry_falls_back_to_defaults_and_says_so(self):
-        for entry in ('{"decisions": {"register": "../other"}}', '{"decisions": {"remote": "-x"}}', '{"decisions": {"ref": "a b"}}',
-                      '{"decisions": []}', "not json"):
-            with self.subTest(entry):
-                write(self.service, ".agents/plan-flow.json", entry)
-                out = lookup(self.service, "queue ordering zebra")
-                self.assertIn("coverage: .agents/plan-flow.json", out)
-                self.assertIn("defaults used", out)
-                self.assertIn("0001 [Accepted] Queue ordering", out)
+    def test_unknown_or_option_like_remote_is_refused_before_git_sees_it(self):
+        for name in ("nope", "--upload-pack=touch pwned", "-x", "https://example.com/x.git"):
+            with self.subTest(name):
+                out = lookup(self.service, "queue ordering zebra", f"--remote={name}")
+                self.assertIn("is not configured", out)
+                self.assertNotIn("0001 [Accepted]", out)
+                self.assertFalse((self.service / "pwned").exists())
 
     def test_repo_without_a_decisions_folder_is_a_stated_gap(self):
         bare = self.root / "bare"

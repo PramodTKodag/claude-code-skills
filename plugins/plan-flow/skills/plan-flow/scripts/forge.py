@@ -4,16 +4,24 @@ A forge hosts the repo and the work item a plan is written for. GitHub: an issue
 so the work item is a draft pull request whose title and description are the spec, and its comments
 carry decisions. Everything forge-specific (URL shape, comment, publish and stack commands, auth probe)
 lives here; the other scripts ask for a `Forge` and never branch on a host name.
+
+Remote URLs and work item URLs are untrusted text (a cloned repo controls its own remotes), so both are
+parsed once, strictly, and compared by exact host; anything odd is "unknown", never a guess.
 """
 
 from dataclasses import dataclass
 import re
-from urllib.parse import urlparse
+from typing import NamedTuple
+from urllib.parse import urlsplit
 
-GITHUB_ISSUE = re.compile(r"https://github\.com/[^/\s]+/[^/\s]+/issues/(?P<number>[1-9][0-9]*)")
-ORIGIN_PULL = re.compile(r"https://cursor\.com/codebase/[^/\s]+/[^/\s]+/pull/(?P<number>[1-9][0-9]*)")
+GITHUB_ISSUE = re.compile(r"https://github\.com/(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/(?P<number>[1-9][0-9]*)")
+ORIGIN_PULL = re.compile(r"https://cursor\.com/codebase/(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(?P<number>[1-9][0-9]*)")
 
 WORK_ITEM_SHAPE = "https://github.com/<org>/<repo>/issues/<n> or https://cursor.com/codebase/<org>/<repo>/pull/<n>"
+
+HOST = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+")
+SCP_LIKE = re.compile(r"(?:[A-Za-z0-9._-]+@)?(?P<host>[A-Za-z0-9.-]+):(?!/)\S+")
+URL_SCHEMES = ("https", "ssh")
 
 
 @dataclass(frozen=True)
@@ -25,8 +33,14 @@ class Forge:
     post_failure: str
     record_step: str
     publish_step: str
-    stack_steps: str
+    stack_steps: str  # formatted with {trunk} and {repo}
     follow_up_step: str
+
+
+class WorkItem(NamedTuple):
+    forge: Forge
+    number: str
+    repo: str  # <org>/<repo>
 
 
 GITHUB = Forge(
@@ -57,16 +71,16 @@ ORIGIN = Forge(
     auth_command=("origin", "auth", "status"),
     post_failure="If `origin pr comment` fails, log the text there and tell the user.",
     record_step=("Spec PR record: when authorized, reconcile accepted decisions, non-goals and acceptance into the spec PR description "
-                 "(`origin pr edit <n> --body-file <file>`; the description is the execution contract); otherwise report it as unreconciled. "
+                 "(`origin pr edit <n> -R {repo} --body-file <file>`; the description is the execution contract); otherwise report it as unreconciled. "
                  "Never repost a decision already commented."),
-    publish_step=("Push task branches and open the PR rows below in order against their bases with `origin pr create --draft --push`. "
+    publish_step=("Push task branches and open the PR rows below in order against their bases with `origin pr create -R {repo} --draft --push`. "
                   "Origin has no close keywords: each row body links the spec PR URL, and the `Closes` row says it completes it; "
                   "`Refs` rows list the open criteria. Never merge."),
     stack_steps=(
-        "Stack: rows are one chain, bottom first; its branches exist locally, so publish together here with `origin pr create --draft --push`: "
+        "Stack: rows are one chain, bottom first; its branches exist locally, so publish together here with `origin pr create -R {repo} --draft --push`: "
         "the bottom row against {trunk}, each later row with `--stack-on <PR number of the row below>`; check it with `origin stack view`. "
-        "The user marks rows ready (`origin pr ready <n>`) and merges bottom-up; after a merge `origin stack sync` and `origin stack restack` move the rest, so no manual retarget is needed. "
-        "Ask before any force push."
+        "The user marks rows ready (`origin pr ready <n> -R {repo}`) and merges bottom-up; after a merge run `origin stack sync` (it restacks what was stacked on the merged PR), "
+        "then `origin stack push --all`; ask before any force push."
     ),
     follow_up_step=("Origin has no issues: for truly affected repos save one labelled draft per repo (generic behavior, acceptance, rollout order) "
                     "and report it; edit no other repo."),
@@ -81,19 +95,48 @@ def forge_named(name):
     return FORGES[name]
 
 
-def forge_of_remote(url):
-    """Forge a git remote URL belongs to, or None. A GitHub-owned repo mirrored on Origin has an Origin remote: override with --forge."""
-    if not url:
+def remote_host(url):
+    """Lowercase host of a git remote URL, or None for anything not strictly https://, ssh:// or scp-style.
+
+    Parser differentials between git, curl and credential helpers (backslashes, control characters, empty hosts,
+    userinfo tricks) are what a host allowlist gets bypassed with, so those shapes are rejected, not interpreted.
+    """
+    if not isinstance(url, str) or not url or any(c.isspace() or ord(c) < 32 or ord(c) == 127 or c in "\\%" for c in url):
         return None
-    host = urlparse(url).hostname if "://" in url else (url.split("@")[-1].split(":")[0] if "@" in url else "")
-    host = (host or "").lower()
+    if "://" in url:
+        try:
+            parts = urlsplit(url)
+            host, password = parts.hostname, parts.password
+        except ValueError:
+            return None
+        if parts.scheme not in URL_SCHEMES or password is not None or not host or parts.netloc.count("@") > 1:
+            return None
+    else:
+        found = SCP_LIKE.fullmatch(url)
+        host = found.group("host").lower() if found else None
+    return host if host and HOST.fullmatch(host) else None
+
+
+def forge_of_remote(url):
+    """Forge a git remote URL belongs to, or None (unknown host, odd URL)."""
+    host = remote_host(url)
     return next((f for f in FORGES.values() if host in f.hosts), None)
 
 
+def forge_of_remotes(urls):
+    """(forge, ambiguous): the one forge all recognised remote URLs share; ambiguous when they name both."""
+    found = {forge.name: forge for forge in map(forge_of_remote, urls) if forge}
+    if len(found) > 1:
+        return None, True
+    return (next(iter(found.values())) if found else None), False
+
+
 def parse_work_item(url):
-    """(forge, number) of a work item URL, or None."""
-    found = GITHUB_ISSUE.fullmatch(url) if isinstance(url, str) else None
-    if found:
-        return GITHUB, found.group("number")
-    found = ORIGIN_PULL.fullmatch(url) if isinstance(url, str) else None
-    return (ORIGIN, found.group("number")) if found else None
+    """WorkItem(forge, number, repo) of a work item URL, or None."""
+    if not isinstance(url, str):
+        return None
+    for forge, pattern in ((GITHUB, GITHUB_ISSUE), (ORIGIN, ORIGIN_PULL)):
+        found = pattern.fullmatch(url)
+        if found:
+            return WorkItem(forge, found.group("number"), found.group("repo"))
+    return None
