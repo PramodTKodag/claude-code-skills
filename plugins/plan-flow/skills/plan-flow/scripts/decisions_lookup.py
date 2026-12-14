@@ -1,9 +1,11 @@
 """Live decision lookup for planning, printed as short lines.
 
 Reads the repo's own `decisions/` folder (ADR-style files) from its default branch, fetched first so the
-latest accepted decisions are seen. Only the anchor repo is read: no other repo, path or profile setting
-can add a register. Nothing is cached or hardcoded: the decision files are the source of truth, README
-tables only supply summary text.
+latest accepted decisions are seen. Only the anchor repo is read: no other repo can add a register. The
+remote, branch and folder default to `origin`, its default branch and `decisions/`; one optional entry in
+`.agents/plan-flow.json` (`{"decisions": {"remote": "...", "ref": "...", "register": "..."}}`) moves them
+inside the anchor repo, for example to a remote that is not named `origin`. Nothing is cached or hardcoded:
+the decision files are the source of truth, README tables only supply summary text.
 
 Terms (behavior words, touched paths) arrive on stdin so no issue text reaches a shell. The only write
 is `git fetch`. The output is a lexical candidate list, never proof that no other decision applies.
@@ -12,6 +14,7 @@ is `git fetch`. The output is a lexical candidate list, never proof that no othe
 import argparse
 from collections import Counter
 from dataclasses import dataclass, field
+import json
 import math
 from pathlib import Path
 import re
@@ -20,8 +23,13 @@ import sys
 
 from preflight import capped, git, run
 
-REGISTER = "decisions"
-ORIGIN_FALLBACKS = ("origin/main", "origin/master", "origin/dev", "origin/trunk")
+DEFAULT_REMOTE = "origin"
+DEFAULT_REGISTER = "decisions"
+FALLBACK_BRANCHES = ("main", "master", "dev", "trunk")
+CONFIG_PATH = ".agents/plan-flow.json"
+REMOTE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+REF_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
+REGISTER_PATH = re.compile(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
 FETCH_TIMEOUT = 30
 READ_TIMEOUT = 8
 MAX_READ = 12000
@@ -38,6 +46,14 @@ ROW_RE = re.compile(r"^\|\s*\[[^\]]*\]\(([^)#\s]+\.md)[^)]*\)\s*\|\s*(.*?)\s*\|"
 STATUS_RE = re.compile(rf"\b(Proposed|Accepted|Deprecated|Rejected|Superseded)\b(?:\s+by\s+\[?({PREFIX}*\d{{2,5}}))?", re.I)
 LINK_TARGET_RE = re.compile(r"\]\(([^)#\s]+\.md)")
 STATUS_ORDER = {"Accepted": 0, "Proposed": 1, "Unrecognized": 2, "Deprecated": 3, "Rejected": 3, "Superseded": 3}
+
+
+@dataclass(frozen=True)
+class DecisionSource:
+    """Where the anchor repo keeps its decisions: remote name, branch on it (None = remote default) and folder."""
+    remote: str = DEFAULT_REMOTE
+    branch: str = ""
+    register: str = DEFAULT_REGISTER
 
 
 @dataclass
@@ -94,21 +110,43 @@ def verified(root, ref):
     return bool(ref) and not ref.startswith("-") and bool(git(root, "rev-parse", "--verify", "-q", f"{ref}^{{commit}}"))
 
 
-def default_refs(root):
-    origin_head = git(root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
-    return ([origin_head] if origin_head else []) + list(ORIGIN_FALLBACKS)
+def load_source(root):
+    """(DecisionSource, problem): the optional config entry, else the defaults; an invalid entry is reported and ignored."""
+    try:
+        entry = json.loads((Path(root) / CONFIG_PATH).read_text(encoding="utf-8")).get("decisions", {})
+    except FileNotFoundError:
+        return DecisionSource(), ""
+    except (OSError, ValueError, AttributeError) as exc:
+        return DecisionSource(), f"{CONFIG_PATH} unreadable ({exc.__class__.__name__}); defaults used"
+    invalid = f"{CONFIG_PATH} decisions entry invalid (remote, ref and register must be plain names); defaults used"
+    if not isinstance(entry, dict):
+        return DecisionSource(), invalid
+    given = {"remote": (entry.get("remote", DEFAULT_REMOTE), REMOTE_NAME), "branch": (entry.get("ref", ""), REF_NAME),
+             "register": (entry.get("register", DEFAULT_REGISTER), REGISTER_PATH)}
+    for key, (value, rule) in given.items():
+        optional = key == "branch" and value == ""
+        if not optional and not (isinstance(value, str) and rule.fullmatch(value) and ".." not in value.split("/")):
+            return DecisionSource(), invalid
+    return DecisionSource(**{key: value for key, (value, _) in given.items()}), ""
 
 
-def fetch(root):
-    command = ["git", "--no-optional-locks", "fetch", "--quiet", "--no-tags", "--recurse-submodules=no", "origin"]
+def default_refs(root, source):
+    if source.branch:
+        return [f"{source.remote}/{source.branch}"]
+    remote_head = git(root, "symbolic-ref", "--quiet", "--short", f"refs/remotes/{source.remote}/HEAD")
+    return ([remote_head] if remote_head else []) + [f"{source.remote}/{branch}" for branch in FALLBACK_BRANCHES]
+
+
+def fetch(root, remote):
+    command = ["git", "--no-optional-locks", "fetch", "--quiet", "--no-tags", "--recurse-submodules=no", remote]
     return run(command, root, timeout=FETCH_TIMEOUT) is not None
 
 
-def open_source(root, do_fetch):
+def open_source(root, do_fetch, where):
     """(Source, how it was read): fetches first, then reads the default branch, else the working tree."""
-    fetched = do_fetch and fetch(root)
+    fetched = do_fetch and fetch(root, where.remote)
     state = "fetched" if fetched else "fetch skipped" if not do_fetch else "fetch failed, last known"
-    ref = next((r for r in default_refs(root) if verified(root, r)), None)
+    ref = next((r for r in default_refs(root, where) if verified(root, r)), None)
     if ref is None:
         return Source(root, None), "working tree (no origin ref)"
     return Source(root, ref), f"{ref}@{git(root, 'rev-parse', '--short', ref)} ({state})"
@@ -237,27 +275,30 @@ def print_decisions(decisions, terms, limit):
 
 def report_register(root, terms, do_fetch):
     """Print the repo's decision candidates; returns the coverage lines."""
-    source, how = open_source(root, do_fetch)
-    decisions, indexed = scan_register(source, REGISTER)
-    print(f"Repo decisions - {REGISTER}/ (Accepted binds; Proposed/Unrecognized is unsettled: ask if design depends on it; "
+    where, problem = load_source(root)
+    notes = [problem] if problem else []
+    register = where.register
+    source, how = open_source(root, do_fetch, where)
+    decisions, indexed = scan_register(source, register)
+    print(f"Repo decisions - {register}/ (Accepted binds; Proposed/Unrecognized is unsettled: ask if design depends on it; "
           "Superseded/Deprecated/Rejected do not bind)")
     if not decisions:
         print("  (no decision files found)")
-        return [f"{REGISTER}/ read at {how}: no decision files; state this gap, do not claim decision coverage"]
+        return [*notes, f"{register}/ read at {how}: no decision files; state this gap, do not claim decision coverage"]
     print_decisions(decisions, terms, TOP_CANDIDATES)
     counts = Counter(d.status for d in decisions)
-    coverage = [f"{REGISTER}/ read at {how}: {len(decisions)} scanned (" + ", ".join(f"{s} {n}" for s, n in sorted(counts.items())) + ")"]
+    coverage = [*notes, f"{register}/ read at {how}: {len(decisions)} scanned (" + ", ".join(f"{s} {n}" for s, n in sorted(counts.items())) + ")"]
     if source.ref:
-        changed = set((git(root, "diff", "--name-only", source.ref, "--", REGISTER) or "").splitlines())
-        changed |= set((git(root, "diff", "--name-only", "HEAD", source.ref, "--", REGISTER) or "").splitlines())
+        changed = set((git(root, "diff", "--name-only", source.ref, "--", register) or "").splitlines())
+        changed |= set((git(root, "diff", "--name-only", "HEAD", source.ref, "--", register) or "").splitlines())
         if changed:
-            coverage.append(f"{REGISTER}/ working tree differs from {source.ref} in {len(changed)} file(s); "
+            coverage.append(f"{register}/ working tree differs from {source.ref} in {len(changed)} file(s); "
                             f"{source.ref} was read, so open files with `git show {source.ref}:<path>`")
     if indexed:
         files = {Path(d.path).name for d in decisions}
-        coverage += capped([f"{name} listed in {REGISTER}/README.md but no file" for name in sorted(indexed - files)
+        coverage += capped([f"{name} listed in {register}/README.md but no file" for name in sorted(indexed - files)
                             if FILE_RE.match(name)] +
-                           [f"{name} has no {REGISTER}/README.md row" for name in sorted(files - indexed)], "README mismatches")
+                           [f"{name} has no {register}/README.md row" for name in sorted(files - indexed)], "README mismatches")
     return coverage
 
 

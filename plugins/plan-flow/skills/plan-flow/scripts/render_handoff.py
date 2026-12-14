@@ -14,19 +14,20 @@ import sys
 from pathlib import Path
 
 from handoff_common import (
-    BASE_VALUE, DATE_VALUE, EXEC_SENTENCE, ISSUE_URL, PR_ROW_FORMAT, artifact_pattern,
+    BASE_VALUE, DATE_VALUE, EXEC_SENTENCE, PR_ROW_FORMAT, artifact_pattern,
 )
+from forge import WORK_ITEM_SHAPE, parse_work_item
 from validate_handoff import load_directory, report, validate
 
 RULES = """\
-- Start: read the repo guidance (AGENTS.md, CLAUDE.md), the issue and its new comments, the progress file if present, and `git status`. Run the Freshness command and re-read every path it lists; always re-read security-control facts. Follow the code over this file on non-invalidating details and record the deviation.
+- Start: read the repo guidance (AGENTS.md, CLAUDE.md), the {work_item} and its new comments, the progress file if present, and `git status`. Run the Freshness command and re-read every path it lists; always re-read security-control facts. Follow the code over this file on non-invalidating details and record the deviation.
 - Scope: edit, stage and commit only in the Workspace, within this phase. Stage explicit paths; never stage plan or progress files. Never bypass hooks, push to the base branch, or merge (no `--auto`/`--admin`). Write no persistent memory. Never repeat an unchanged tool call.
 - Output: run checks as `set -o pipefail; <cmd> 2>&1 | tail -n 60`; if the cause is not visible, rerun only the failing test verbosely. Report outcomes, not logs.
 - Public text (code, commits, PRs, issues, comments): no assistant or tool attribution (including default `Co-Authored-By` or "generated with" trailers), hidden reasoning, secrets, key material or exploit detail; use the repo's own domain terms and glossary; `#N` refs only in commit or PR bodies, stating issue or PR; a cross-repo reference names only what the work needs.
-- Decisions: when a choice the issue (body and comments) does not state is settled this session (user answer, deviation from this file), post it at once as one issue comment, `Execution decision: <choice>; why; rejected alternative`, under the Public text rules; routine mechanical choices do not. Log the comment ID under Decisions in the progress file; never repost. If `gh` fails, log the text there and tell the user.
+- Decisions: when a choice the {work_item} (body and comments) does not state is settled this session (user answer, deviation from this file), post it at once as one {work_item} comment, `Execution decision: <choice>; why; rejected alternative`, under the Public text rules; routine mechanical choices do not. Log the comment ID under Decisions in the progress file; never repost. {post_failure}
 - Tests: pass only if the output shows the expected tests ran and passed; `no tests to run`, a zero count or an unmatched filter is a failure. Never delete, skip or weaken a test or assertion to get green; change one only if the required behavior changes, and record why.
 - Stop, record: objective invalidated, security control weakened, missing access or dependency, or scope growth. Out-of-scope findings: record, never fix or file. Vulnerabilities: tell the user privately now. Unresolved choices or any stop: ask (Questions) with the ways forward; never wait silently; continue only on an answer that clears it.
-- Completion comment: once this phase's work is fully done (never partial, never before its checks pass), post one issue comment `Execution complete: <phase>` saying what was done, under the Public text rules. Log its ID under `comments` in the progress file; never repost. A stop or failure posts nothing. If `gh` fails, log the text there and tell the user.
+- Completion comment: once this phase's work is fully done (never partial, never before its checks pass), post one {work_item} comment `Execution complete: <phase>` saying what was done, under the Public text rules. Log its ID under `comments` in the progress file; never repost. A stop or failure posts nothing. {post_failure}
 - Questions: ask only via the host's interactive question tool (numbered text if none), never in reply text. Plain short English; 2-4 options, recommended first as `(Recommended)` with a short reason. A runner contract that forbids asking overrides."""
 
 PHASE_RULE = {
@@ -54,20 +55,12 @@ FRESH_EVIDENCE = "Gate evidence is fresh only if each PR branch tip equals its r
 SHIP_STEPS = """\
 1. Ask (Questions) about each recorded side finding before any PR: include with authority, or a separately authorized issue. No automatic scope growth.
 2. Check authority for each external action; a planning request alone authorizes no issue edit, push, PR or follow-up issue; decision and completion comments (Rules) are standing. Not granted: ask `Push and open PRs (Recommended)` / `Hold`.
-3. Issue record: when authorized, reconcile accepted decisions, non-goals and acceptance into the issue body (the body is the execution contract); otherwise report the body as unreconciled. Never repost a decision already commented.
-4. Inspect the final diff; if too big to review, ask about splitting. Push task branches and open the PR rows below in order against their bases. `Closes #N` only on the row with keyword=Closes; `Refs #N` rows list the open criteria. Never merge.
+3. {record_step}
+4. Inspect the final diff; if too big to review, ask about splitting. {publish_step}
 5. Report gaps first (criteria not passing, unvalidated items, follow-ups), then PR URLs, CI links, exact validation and review outcomes, deviations, remaining waits (URL, holder). State publication as local-only, pushed, PR open or merged.
 6. Completion comment (Rules), once every PR row is open: PR URLs, CI status, publication state, gaps. Hold or a stop posts none."""
 
-STACK_STEPS = (
-    "Stack: rows are one chain, bottom first; its branches exist locally, so publish together here. "
-    "With the official `github/gh-stack` extension: `gh stack init -b {trunk} <row branches in order>`, then `gh stack submit --auto` (linked draft PRs; the user marks them ready before `gh stack merge`). "
-    "Otherwise push in row order and `gh pr create --draft --base <row base>`, each body listing the stack. "
-    "The user merges bottom-up. Manual stack: retarget each later PR to {trunk} before its merge "
-    "(squash-merge repo: `git rebase --onto origin/{trunk} <merged branch> <next branch>`; ask before the force push)."
-)
-
-FOLLOW_UP_FIXED = "After implementation, inspect the changed contract and each candidate's consumed version, and search for more consumers. For truly affected repos create only separately authorized issues (generic behavior, acceptance, rollout order); edit no other repo. If issue creation is unavailable, save a labelled draft and report it."
+FOLLOW_UP_FIXED = "After implementation, inspect the changed contract and each candidate's consumed version, and search for more consumers. {follow_up_step}"
 
 MAX_CRITERIA_PER_OBJECTIVE = 4
 
@@ -111,7 +104,7 @@ def check_spec(spec):
 
     if not isinstance(spec, dict):
         return ["spec must be a JSON object"]
-    need("", spec, "issue", lambda v: isinstance(v, str) and ISSUE_URL.fullmatch(v), "full https://github.com/<org>/<repo>/issues/<n> URL")
+    need("", spec, "issue", lambda v: bool(parse_work_item(v)), f"full work item URL: {WORK_ITEM_SHAPE}")
     need("", spec, "base", lambda v: isinstance(v, str) and BASE_VALUE.fullmatch(v), "<branch>@<sha> (7-40 hex)")
     need("", spec, "compatibility", lambda v: v in ("existing", "greenfield"), "existing or greenfield")
     need("", spec, "layout", lambda v: v in ("compact", "phased"), "compact or phased")
@@ -317,6 +310,11 @@ def gates_lines(spec):
     return "\n".join(lines)
 
 
+def forge_of(spec):
+    """Forge named by the work item URL; it alone decides which commands the handoff carries."""
+    return parse_work_item(spec["issue"])[0]
+
+
 def trunk_of(spec):
     return BASE_VALUE.fullmatch(spec["base"]).group(1)
 
@@ -350,20 +348,22 @@ def pr_rows(spec):
 
 
 def ship_lines(spec):
-    stack = "\n" + STACK_STEPS.format(trunk=trunk_of(spec)) if any(r["base"] != trunk_of(spec) for r in spec["pr_rows"]) else ""
-    return f"{SHIP_STEPS}\n\nPR rows:\n{pr_rows(spec)}{stack}\nRollback: {spec['rollback']}"
+    forge = forge_of(spec)
+    stack = "\n" + forge.stack_steps.format(trunk=trunk_of(spec)) if any(r["base"] != trunk_of(spec) for r in spec["pr_rows"]) else ""
+    steps = SHIP_STEPS.format(record_step=forge.record_step, publish_step=forge.publish_step)
+    return f"{steps}\n\nPR rows:\n{pr_rows(spec)}{stack}\nRollback: {spec['rollback']}"
 
 
 def cleanup_lines(spec, paths, out_dir):
     listing = "\n".join(f"- {p}" for p in paths)
-    progress = f"{out_dir}/{ISSUE_URL.fullmatch(spec['issue']).group(1)}-plan-progress.json"
+    progress = f"{out_dir}/{parse_work_item(spec['issue'])[1]}-plan-progress.json"
     return (f"Generated files, absolute:\n{listing}\n- {progress} (only if created)\n"
             "Keep them until every PR is independently verified MERGED, then list these files and get the user's deletion confirmation. "
             "Never glob or delete another checkout's planning files; never remove a worktree without authority.")
 
 
 def follow_up_lines(spec):
-    return f"{spec['follow_up']}\n{FOLLOW_UP_FIXED}"
+    return f"{spec['follow_up']}\n{FOLLOW_UP_FIXED.format(follow_up_step=forge_of(spec).follow_up_step)}"
 
 
 def assemble(spec, title, kind, sensitive, sections, wait=None):
@@ -376,7 +376,9 @@ def assemble(spec, title, kind, sensitive, sections, wait=None):
     ]
     if wait:
         head += ["", f"STOP: waits on: {wait['on']}; check: {wait['check']}; resume: {wait['resume']}"]
-    head += ["", EXEC_SENTENCE, "", "## Rules", "", f"- {PHASE_RULE[kind]}", RULES]
+    forge = forge_of(spec)
+    head += ["", EXEC_SENTENCE, "", "## Rules", "", f"- {PHASE_RULE[kind]}",
+             RULES.format(work_item=forge.work_item, post_failure=forge.post_failure)]
     body = "".join(f"\n\n## {name}\n\n{content}" for name, content in sections)
     return "\n".join(head) + body + "\n"
 
@@ -478,7 +480,7 @@ def run(spec, out, *, replace_existing=False):
     problems = check_spec(spec)
     if problems:
         return {"ok": False, "errors": problems, "written": []}
-    issue = ISSUE_URL.fullmatch(spec["issue"]).group(1)
+    issue = parse_work_item(spec["issue"])[1]
     out = Path(out).resolve()
     if not out.is_dir():
         return {"ok": False, "errors": [f"{out}: planning directory does not exist; ask where handoffs belong"], "written": []}

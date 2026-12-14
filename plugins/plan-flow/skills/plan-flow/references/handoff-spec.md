@@ -8,7 +8,7 @@ One JSON object on stdin to `render_handoff.py`. Every fact appears once; the re
 
 | Field | Type | Notes |
 |---|---|---|
-| `issue` | string | full `https://github.com/<org>/<repo>/issues/<n>` |
+| `issue` | string | full work item URL: `https://github.com/<org>/<repo>/issues/<n>` or Origin `https://cursor.com/codebase/<org>/<repo>/pull/<n>`; its host picks the forge, so the handoff carries that forge's commands |
 | `title` | string | handoff title |
 | `base` | string | `<branch>@<sha>`, 7-40 hex, from `git rev-parse` |
 | `planned` | string? | `YYYY-MM-DD`; defaults to today |
@@ -48,9 +48,9 @@ One JSON object on stdin to `render_handoff.py`. Every fact appears once; the re
 Posted right after the explicit save answer and before the renderer runs. Renderer reruns never repost. A decision settled after that post (a later answer) goes in one follow-up comment of the same form; never repost a decision.
 
 - Content: only the `decisions` settled beyond what the issue's body and comments already state, each as the choice, why and rejected alternative. Same text the plan check showed; no extra material. None new: post nothing.
-- Post with the body on stdin so no text reaches a shell: `gh issue comment <issue URL> --body-file - <<'COMMENT'`. Start with `Planning decisions`.
+- Post with the body on stdin so no text reaches a shell. GitHub: `gh issue comment <issue URL> --body-file - <<'COMMENT'`. Origin: `origin pr comment <PR URL> -F - <<'COMMENT'`. Start with `Planning decisions`.
 - Public text: the Rules above apply (no secrets, key material or exploit detail; the repo's domain terms). Never add AI attribution. Never edit the issue body or earlier comments.
-- If `gh` is unavailable or the post is denied, do not skip silently: print the comment body in the report for the user to post, and say so.
+- If `gh` (or `origin`) is unavailable or the post is denied, do not skip silently: print the comment body in the report for the user to post, and say so.
 
 ## Output
 

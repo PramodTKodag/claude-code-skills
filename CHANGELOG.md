@@ -6,6 +6,20 @@ minor/patch semantics are loose while it's greenfield.
 
 ## [Unreleased]
 
+### Added
+- **plan-flow — Cursor Origin support.** The work item can be a GitHub issue or an Origin draft pull request
+  (its title and description are the spec; Origin has no issues). A new `forge.py` adapter is the only place that
+  knows the difference: the work item URL picks the forge for the handoff files (decision and completion
+  comments via `origin pr comment`, stacks via `--stack-on` and `origin stack`, no close keywords), and
+  `preflight.py` reads the forge from the `origin` remote host, accepts `--forge github|origin` to override it
+  (needed for a GitHub-owned repo mirrored on Origin) and probes the matching CLI's auth.
+- **plan-flow — configurable decision source.** An optional `.agents/plan-flow.json` entry
+  (`{"decisions": {"remote", "ref", "register"}}`) moves the decisions lookup to a differently named remote,
+  branch or folder inside the anchor repo; the defaults are unchanged and no other repo can be added.
+
+### Changed
+- **plan-flow — validator message.** A mismatched header URL now reads "full work item URL".
+
 ## [0.7.0] - 2026-11-03
 
 ### Changed

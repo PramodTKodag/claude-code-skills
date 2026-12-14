@@ -1,13 +1,13 @@
 ---
 name: plan-flow
-description: Investigates one GitHub issue against the real code and writes validated execution handoff files for separate coding sessions, without implementing anything. Use when the teammate runs /plan-flow or wants an issue investigated, grilled, security-audited and cross-repo checked before a different AI session or tool implements it.
-argument-hint: "<issue-number-or-url> [--worktree] [--light] [--greenfield] [--exec-print <n|gates|ship|all>]"
+description: Investigates one work item (a GitHub issue, or a draft pull request on Cursor Origin) against the real code and writes validated execution handoff files for separate coding sessions, without implementing anything. Use when the teammate runs /plan-flow or wants an issue investigated, grilled, security-audited and cross-repo checked before a different AI session or tool implements it.
+argument-hint: "<work-item-url-or-number> [--forge github|origin] [--worktree] [--light] [--greenfield] [--exec-print <n|gates|ship|all>]"
 disable-model-invocation: true
 ---
 
 # Plan Flow
 
-Plan one issue; a later session executes it. Planning only: no product edits, branch, worktree, commit, PR, issue edit or memory write. Git/`gh` reads and fetches are fine. The only writes are the handoff files, in the anchor repo's planning directory, never staged, and one approved decision comment on the issue.
+Plan one work item; a later session executes it. The work item is a GitHub issue, or on Cursor Origin (which has no issues) a draft pull request whose title and description are the spec; both are called "the issue" below unless a step says otherwise. Planning only: no product edits, branch, worktree, commit, PR, issue edit or memory write. Git, `gh` and `origin` reads and fetches are fine. The only writes are the handoff files, in the anchor repo's planning directory, never staged, and one approved decision comment on the work item.
 
 ## Boundary (read first)
 
@@ -20,7 +20,7 @@ Plan one issue; a later session executes it. Planning only: no product edits, br
 
 `<skill-dir>` below is the folder containing this SKILL.md, as loaded by the host.
 
-Run `python3 <skill-dir>/scripts/preflight.py` once, in the same turn as the first issue read. It prints repo facts (read-only; no issue text is passed to a shell). Keep its dirty-path list; the final status check compares against it.
+Run `python3 <skill-dir>/scripts/preflight.py` once, in the same turn as the first issue read; add `--forge github|origin` when the user passed it. It prints repo facts (read-only; no issue text is passed to a shell) and the forge, read from the `origin` remote host unless overridden, with that forge's CLI auth. A GitHub-owned repo mirrored on Origin has an Origin remote, so it needs `--forge github`; an unknown host: ask which forge. Read the work item and post comments with that forge's CLI (`gh issue`, or `origin pr view` / `origin pr comment`). Keep the dirty-path list; the final status check compares against it.
 
 ## Anchor repo
 
@@ -29,12 +29,14 @@ Execution edits exactly one repo, the anchor.
 - Started inside a submodule: the anchor is that submodule unless the issue clearly belongs elsewhere (then ask).
 - Started at a parent checkout with submodules: pick the owning submodule from the issue; ask if unclear.
 - Read the guidance chain and profile printed by preflight (nearest first; the profile is `.agents/dev-flow-context.md` or `.claude/dev-flow-context.md`: guardrails, downstream consumers, test convention, base branch). Resolve base branch, workspace setup, validation commands and security-sensitive paths from them. With no profile, infer from build files and CI config and confirm once; do not guess.
-- Submodule not initialized: ask once before `git submodule update --init --depth 1 <path>`; if declined, read through `git show` or `gh api` and label the evidence as remote.
+- Submodule not initialized: ask once before `git submodule update --init --depth 1 <path>`; if declined, read through `git show` (or `gh api` on GitHub) and label the evidence as remote.
 - `docs/plans` "NOT ignored": ask where handoffs belong (local `.git/info/exclude` entry, a path outside the repo, or accept untracked files). Missing: ask for the planning directory.
 
 ## Flags
 
-Require an issue URL or number; resolve the full URL. Dashes on flags are optional.
+Require a work item URL or number; resolve the full URL (GitHub `https://github.com/<org>/<repo>/issues/<n>`, Origin `https://cursor.com/codebase/<org>/<repo>/pull/<n>`, taken from `origin pr view --json url`, never built by hand). Dashes on flags are optional.
+
+- `--forge github|origin`: override the forge read from the `origin` remote. The work item URL must belong to the same forge; a mismatch is a question for the user.
 
 - Default compatibility is `existing` (consumers and data are preserved). `--greenfield` plans with no live users or data to preserve; it never overrides accepted decisions, weakens controls or redeploys immutable state (planning.md, "Compatibility").
 - `--worktree`: the handoff directs execution into a new, approved worktree; planning creates none.

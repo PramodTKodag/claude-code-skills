@@ -1,12 +1,16 @@
 """Read-only repository facts for planning, printed as short `key: value` lines.
 
-Takes no arguments, so skill loading never passes user text to a shell. It runs `git` with
---no-optional-locks and reads nothing from the network except the optional `gh auth status` probe.
+Its only argument is `--forge github|origin` (a fixed choice, never user text), which overrides the forge
+read from the `origin` remote URL. It runs `git` with --no-optional-locks and reads nothing from the
+network except the forge's own auth probe (`gh auth status` or `origin auth status`).
 """
 
+import argparse
 import subprocess
 import sys
 from pathlib import Path
+
+from forge import FORGES, forge_named, forge_of_remote
 
 MAX_LISTED = 15
 BASE_CANDIDATES = ("dev", "main", "master", "trunk")
@@ -81,7 +85,29 @@ def planning_dir_state(top):
     return "docs/plans: exists, ignored by git" if ignored else "docs/plans: exists, NOT ignored (new handoff files will show as untracked; ask the user)"
 
 
+def detect_forge(cwd, override):
+    """(Forge or None, how it was decided): the override, else the host of the `origin` remote URL."""
+    if override:
+        return forge_named(override), "from --forge"
+    url = git(cwd, "remote", "get-url", "origin")
+    forge = forge_of_remote(url)
+    if forge:
+        mirror_note = " (a GitHub-owned repo mirrored on Origin has an Origin remote: pass --forge github)" if forge.name == "origin" else ""
+        return forge, f"from the origin remote host{mirror_note}"
+    return None, f"origin remote {'host not recognised' if url else 'missing'}; ask which forge, then pass --forge"
+
+
+def forge_auth(forge):
+    try:
+        return subprocess.run(list(forge.auth_command), capture_output=True, timeout=8, check=False).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--forge", choices=sorted(FORGES), help="override the forge detected from the origin remote URL")
+    args = parser.parse_args()
     cwd = Path.cwd()
     top = git(cwd, "rev-parse", "--show-toplevel")
     print(f"cwd: {cwd}")
@@ -108,11 +134,10 @@ def main():
     print("guidance chain: " + (", ".join(guidance_chain(cwd, boundary)) or "none found"))
     print("profile: " + (", ".join(profile_files(top)) or "none (no dev-flow context file)"))
     print(planning_dir_state(top))
-    try:
-        gh = subprocess.run(["gh", "auth", "status"], capture_output=True, timeout=8, check=False).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        gh = False
-    print(f"gh: {'authenticated' if gh else 'not authenticated or unavailable'}")
+    forge, how = detect_forge(cwd, args.forge)
+    print(f"forge: {forge.name if forge else 'unknown'} ({how})")
+    if forge:
+        print(f"{forge.auth_command[0]}: {'authenticated' if forge_auth(forge) else 'not authenticated or unavailable'}")
     return 0
 
 

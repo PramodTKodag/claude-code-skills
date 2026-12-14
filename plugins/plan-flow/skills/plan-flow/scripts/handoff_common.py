@@ -28,7 +28,6 @@ PR_ROW = re.compile(
 )
 BASE_VALUE = re.compile(r"([^\s@]+)@([0-9a-f]{7,40})")
 DATE_VALUE = re.compile(r"\d{4}-\d{2}-\d{2}")
-ISSUE_URL = re.compile(r"https://github\.com/[^/\s]+/[^/\s]+/issues/([1-9][0-9]*)")
 AC_ID = re.compile(r"\bAC[1-9][0-9]*\b")
 CONTROL_LINE = re.compile(r"^- (S[1-9][0-9]*):\s*(.+)$", re.MULTILINE)
 ABSOLUTE_PATH = re.compile(r"(?:^|[\s`(:=])/[\w.\-]+(?:/[\w.\-]+)*")

@@ -3,7 +3,7 @@
   "name": "plan-flow",
   "displayName": "Plan Flow",
   "version": "0.5.0",
-  "description": "Investigate a GitHub issue against the real code — cross-repo, security, decision records, design challenge — and write validated execution handoff files for separate coding sessions in any AI tool. Never implements the issue.",
+  "description": "Investigate a GitHub issue or a Cursor Origin pull request against the real code — cross-repo, security, decision records, design challenge — and write validated execution handoff files for separate coding sessions in any AI tool. Never implements the issue.",
   "author": {
     "name": "Pramod Kodag",
     "email": "pramodkodag.dev@gmail.com"
@@ -13,6 +13,7 @@
     "planning",
     "handoff",
     "github-issues",
+    "cursor-origin",
     "security-review",
     "cross-service",
     "decision-records",
