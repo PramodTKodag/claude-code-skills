@@ -21,6 +21,8 @@ minor/patch semantics are loose while it's greenfield.
   `cursor` next to a GitHub `origin`); the name must be one of `git remote`, and no repo file can add a source.
 
 ### Changed
+- **plan-flow — Origin spec pull request.** The skill now says a spec pull request needs a pushed head branch, so the
+  user opens it from a throwaway branch with one empty commit before planning.
 - **plan-flow — validator message.** A mismatched header URL now reads "full work item URL".
 
 ## [0.7.0] - 2026-11-03

@@ -37,6 +37,8 @@ Execution edits exactly one repo, the anchor.
 
 Require a work item URL or number; resolve the full URL (GitHub `https://github.com/<org>/<repo>/issues/<n>`, Origin `https://cursor.com/codebase/<org>/<repo>/pull/<n>`, taken from `origin pr view --json url`, never built by hand). Dashes on flags are optional.
 
+On Origin with no spec pull request yet: a pull request needs a pushed head branch, so the user (not this skill) first pushes a throwaway branch with one empty commit (`git commit --allow-empty`) and opens it with `origin pr create --draft --push`. Plan only after the user gives that URL.
+
 - `--forge github|origin`: override the forge read from the remotes. The work item URL must belong to the same forge (the renderer refuses a mismatch); a mismatch is a question for the user.
 
 - Default compatibility is `existing` (consumers and data are preserved). `--greenfield` plans with no live users or data to preserve; it never overrides accepted decisions, weakens controls or redeploys immutable state (planning.md, "Compatibility").
