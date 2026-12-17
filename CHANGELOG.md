@@ -6,15 +6,17 @@ minor/patch semantics are loose while it's greenfield.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-17
+
 ### Changed
-- **plan-flow — side findings are asked per objective.** An objective session now asks once about the
+- **plan-flow 0.7.0 — side findings are asked per objective.** An objective session now asks once about the
   out-of-scope problems it recorded, after implementing and before validation, in a question labelled
   `SIDE FINDING:`; approved fixes are committed on their own and validation runs once afterwards. The ship phase
   asks only about findings still open, with `Follow-up` / `Skip` and no fix option. Per-file size budgets for
   objective, compact and ship files grow by about 100 tokens to fit.
 
 ### Fixed
-- **plan-flow — closing keyword.** GitHub pull request bodies say `Closes #N`, never `Closes issue #N`.
+- **plan-flow 0.7.0 — closing keyword.** GitHub pull request bodies say `Closes #N`, never `Closes issue #N`.
 
 ## [0.8.0] - 2026-12-14
 
@@ -260,7 +262,8 @@ First public release of the `claude-code-skills` marketplace.
 - `dev-flow-executor` and `dev-flow-explorer` agents bundled with the plugin.
 - CONTRIBUTING notes, issue/PR templates, and a manual-install path in the README.
 
-[Unreleased]: https://github.com/PramodTKodag/claude-code-skills/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/PramodTKodag/claude-code-skills/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/PramodTKodag/claude-code-skills/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/PramodTKodag/claude-code-skills/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/PramodTKodag/claude-code-skills/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/PramodTKodag/claude-code-skills/compare/v0.5.0...v0.6.0
