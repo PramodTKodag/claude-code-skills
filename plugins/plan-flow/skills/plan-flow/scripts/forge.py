@@ -52,7 +52,7 @@ GITHUB = Forge(
     record_step=("Issue record: when authorized, reconcile accepted decisions, non-goals and acceptance into the issue body "
                  "(the body is the execution contract); otherwise report the body as unreconciled. Never repost a decision already commented."),
     publish_step=("Push task branches and open the PR rows below in order against their bases. "
-                  "`Closes #N` only on the row with keyword=Closes; `Refs #N` rows list the open criteria. Never merge."),
+                  "`Closes #N` only on the row with keyword=Closes, written exactly so (never `Closes issue #N`); `Refs #N` rows list the open criteria. Never merge."),
     stack_steps=(
         "Stack: rows are one chain, bottom first; its branches exist locally, so publish together here. "
         "With the official `github/gh-stack` extension: `gh stack init -b {trunk} <row branches in order>`, then `gh stack submit --auto` (linked draft PRs; the user marks them ready before `gh stack merge`). "

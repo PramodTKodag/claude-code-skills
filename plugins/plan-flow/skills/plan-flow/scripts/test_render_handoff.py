@@ -376,6 +376,22 @@ class RoutingAndTokenDiscipline(unittest.TestCase):
             self.assertIn("never wait silently", text, name)
         self.assertIn("ask `Push and open PRs (Recommended)` / `Hold`", files["33-exec-ship.md"])
 
+    def test_side_findings_are_asked_once_per_objective_and_left_for_ship_only_if_open(self):
+        _, files = files_for("phased-indivisible")
+        for name, text in files.items():
+            if "-exec-obj-" in name:
+                self.assertIn("ask once about all of them; the question opens `SIDE FINDING:`", text, name)
+                self.assertIn("Fix valid, non-over-engineered ones in a separate commit (Recommended)", text, name)
+                self.assertIn("then validate once", text, name)
+        ship = files["33-exec-ship.md"]
+        self.assertIn("about each `open` side finding before any PR; the question opens `SIDE FINDING:`", ship)
+        self.assertIn("`Follow-up (Recommended)` / `Skip`; no fix here", ship)
+        self.assertNotIn("SIDE FINDING", files["33-exec-gates.md"])
+
+    def test_github_pull_requests_close_with_the_bare_keyword(self):
+        _, files = files_for("phased-indivisible")
+        self.assertIn("written exactly so (never `Closes issue #N`)", files["33-exec-ship.md"])
+
     def test_sample_files_stay_inside_their_token_budgets(self):
         kinds = {"exec.md": "compact", "gates.md": "gates", "ship.md": "ship"}
         for name in ("compact-bounded", "phased-related-flows", "sensitive-phased", "multi-pr"):

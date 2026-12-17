@@ -6,6 +6,16 @@ minor/patch semantics are loose while it's greenfield.
 
 ## [Unreleased]
 
+### Changed
+- **plan-flow — side findings are asked per objective.** An objective session now asks once about the
+  out-of-scope problems it recorded, after implementing and before validation, in a question labelled
+  `SIDE FINDING:`; approved fixes are committed on their own and validation runs once afterwards. The ship phase
+  asks only about findings still open, with `Follow-up` / `Skip` and no fix option. Per-file size budgets for
+  objective, compact and ship files grow by about 100 tokens to fit.
+
+### Fixed
+- **plan-flow — closing keyword.** GitHub pull request bodies say `Closes #N`, never `Closes issue #N`.
+
 ## [0.8.0] - 2026-12-14
 
 ### Added

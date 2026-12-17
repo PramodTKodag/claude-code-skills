@@ -27,7 +27,7 @@ RULES = """\
 - Public text (code, commits, PRs, issues, comments): no assistant or tool attribution (including default `Co-Authored-By` or "generated with" trailers), hidden reasoning, secrets, key material or exploit detail; use the repo's own domain terms and glossary; `#N` refs only in commit or PR bodies, stating issue or PR; a cross-repo reference names only what the work needs.
 - Decisions: when a choice the {work_item} (body and comments) does not state is settled this session (user answer, deviation from this file), post it at once as one {work_item} comment, `Execution decision: <choice>; why; rejected alternative`, under the Public text rules; routine mechanical choices do not. Log the comment ID under Decisions in the progress file; never repost. {post_failure}
 - Tests: pass only if the output shows the expected tests ran and passed; `no tests to run`, a zero count or an unmatched filter is a failure. Never delete, skip or weaken a test or assertion to get green; change one only if the required behavior changes, and record why.
-- Stop, record: objective invalidated, security control weakened, missing access or dependency, or scope growth. Out-of-scope findings: record, never fix or file. Vulnerabilities: tell the user privately now. Unresolved choices or any stop: ask (Questions) with the ways forward; never wait silently; continue only on an answer that clears it.
+- Stop, record: objective invalidated, security control weakened, missing access or dependency, or scope growth. Out-of-scope findings: record under `findings`, never fix or file unasked. Vulnerabilities: tell the user privately now. Unresolved choices or any stop: ask (Questions) with the ways forward; never wait silently; continue only on an answer that clears it.
 - Completion comment: once this phase's work is fully done (never partial, never before its checks pass), post one {work_item} comment `Execution complete: <phase>` saying what was done, under the Public text rules. Log its ID under `comments` in the progress file; never repost. A stop or failure posts nothing. {post_failure}
 - Questions: ask only via the host's interactive question tool (numbered text if none), never in reply text. Plain short English; 2-4 options, recommended first as `(Recommended)` with a short reason. A runner contract that forbids asking overrides."""
 
@@ -45,6 +45,13 @@ PROGRESS_FORMAT = (
     "Edit values only, never remove or rename keys; `passing` only with evidence (test or command, result, tip SHA)."
 )
 
+OBJECTIVE_SIDE_FINDINGS = (
+    "Side findings: before validation (before the completion comment if none), ask once about all of them; the question opens `SIDE FINDING:` then where, what, why. "
+    "Options: `Fix valid, non-over-engineered ones in a separate commit (Recommended)` / `Follow-up` / `Skip`. "
+    "Commit fixes alone, then validate once. Record each as a `findings` entry with status `fixed`, `follow-up`, `skipped` or `open`. "
+    "Unanswered: stay blocked, or leave `open` for ship if asking is forbidden. First seen in validation: record only."
+)
+
 OBJECTIVE_COMPLETION = "Completion comment (Rules) after the commit and passing validation: objective title, commit SHA, what changed and why, tests run and passed, deviations."
 
 GATES_COMPLETION = "Completion comment (Rules) after every criteria entry is set: branch-tip SHAs, commands and results, review outcome, criteria passing, failing or unvalidated."
@@ -54,7 +61,7 @@ GATES_FIXED = "Run at each branch tip, in the checkout that contains the change;
 FRESH_EVIDENCE = "Gate evidence is fresh only if each PR branch tip equals its recorded SHA, `git status --porcelain` is empty and tool versions are unchanged. Otherwise rerun the affected commands below or stop with the exact blocker. Never accept a recollection of a green run. Every criteria entry in the progress file must be `passing` with evidence, else report it unvalidated."
 
 SHIP_STEPS = """\
-1. Ask (Questions) about each recorded side finding before any PR: include with authority, or a separately authorized issue. No automatic scope growth.
+1. Ask (Questions) about each `open` side finding before any PR; the question opens `SIDE FINDING:` then where, what, why. Options: `Follow-up (Recommended)` / `Skip`; no fix here. File each `follow-up` one per Follow-up; the answer is its authority. No automatic scope growth.
 2. Check authority for each external action; a planning request alone authorizes no issue edit, push, PR or follow-up issue; decision and completion comments (Rules) are standing. Not granted: ask `Push and open PRs (Recommended)` / `Hold`.
 3. {record_step}
 4. Inspect the final diff; if too big to review, ask about splitting. {publish_step}
@@ -410,7 +417,7 @@ def render(spec, issue, out_dir):
             ("Acceptance", acceptance_lines(spec)),
             ("Evidence", evidence_lines(spec)),
             ("Decisions", decision_lines(spec, layout=True)),
-            ("Objective", objective_section(1, objective) + f"\nFocused check: `{wrap(objective['validate'])}`\n{OBJECTIVE_COMPLETION}"),
+            ("Objective", objective_section(1, objective) + f"\n{OBJECTIVE_SIDE_FINDINGS}\nFocused check: `{wrap(objective['validate'])}`\n{OBJECTIVE_COMPLETION}"),
             ("Security", security_lines(spec)),
             ("Gates", f"{gates_lines(spec)}\n{scope_check_lines(spec)}\n{GATES_COMPLETION}\nRecord results if interrupted: {PROGRESS_FORMAT.format(planning=out_dir, issue=issue)}"),
             ("Ship", ship_lines(spec)),
@@ -443,7 +450,7 @@ def render(spec, issue, out_dir):
                 ("Acceptance", acceptance_lines(spec, number)),
                 ("Evidence", evidence_lines(spec, number)),
                 ("Decisions", decision_lines(spec, number)),
-                ("Objective", objective_section(number, objective)),
+                ("Objective", f"{objective_section(number, objective)}\n{OBJECTIVE_SIDE_FINDINGS}"),
                 ("Security", security_lines(spec, number)),
                 ("Validate", f"`{wrap(objective['validate'])}`"),
                 ("Record", f"Commit this objective with explicit paths, update the progress file. {OBJECTIVE_COMPLETION} Report the result and stop. {PROGRESS_FORMAT.format(planning=out_dir, issue=issue)}"),
