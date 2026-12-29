@@ -17,7 +17,7 @@ jobs:
           persist-credentials: false
 
       # HOL plugin scanner: fails below 80/100 or on any high/critical finding.
-      - uses: hashgraph-online/ai-plugin-scanner-action@ac513da02cd2d28e6da5593e55add3f5b4cdce1e # v1.2.767
+      - uses: hashgraph-online/ai-plugin-scanner-action@03e3ce845dda231f2da28b0ce7e46ef660956d22 # v1.2.831
         with:
           plugin_dir: "."
           min_score: 80
